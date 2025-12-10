@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <title>義手プリセット + ミニオープン / 増し締め デモ（ダミーオブジェ付き）</title>
+  <title>義手プリセット + ミニオープン / 増し締め デモ（ダミーオブジェ付き・手の配置修正）</title>
   <style>
     html, body {
       margin: 0;
@@ -97,8 +97,8 @@
       0.1,
       100
     );
-    camera.position.set(0, 1.2, 3);
-    camera.lookAt(0, 0.8, 0);
+    camera.position.set(0, 1.4, 3);
+    camera.lookAt(0, 1.0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
@@ -129,28 +129,41 @@
     const hand = new THREE.Group();
     scene.add(hand);
 
-    // 手のひら
-    const palmGeo = new THREE.BoxGeometry(0.9, 0.2, 0.7);
+    // 手のひら：長辺 X、短辺 Z
+    const palmWidth  = 0.9;  // X方向
+    const palmHeight = 0.2;  // Y方向
+    const palmDepth  = 0.7;  // Z方向（短辺）
+    const palmGeo = new THREE.BoxGeometry(palmWidth, palmHeight, palmDepth);
     const palmMat = new THREE.MeshPhongMaterial({ color: 0xdddddd });
     const palm = new THREE.Mesh(palmGeo, palmMat);
-    palm.position.set(0, 1, 0);
+    palm.position.set(0, 1.0, 0);
     hand.add(palm);
 
-    // 手首
-    const wristGeo = new THREE.CylinderGeometry(0.15, 0.18, 0.5, 16);
+    // 手首：短辺の反対側（-Z側）から生える
+    const wristLen = 0.6;
+    const wristGeo = new THREE.CylinderGeometry(0.15, 0.18, wristLen, 16);
     const wristMat = new THREE.MeshPhongMaterial({ color: 0xbbbbbb });
     const wrist = new THREE.Mesh(wristGeo, wristMat);
-    wrist.rotation.z = Math.PI / 2;
-    wrist.position.set(-0.5, 1, 0);
-    hand.add(wrist);
 
-    // 指の構造を作る
+    // cylinder はY方向が軸なので、Z方向に向ける
+    wrist.rotation.x = Math.PI / 2;
+    // 手のひらローカル座標で、-Z側短辺から出す
+    const palmHalfDepth = palmDepth / 2;
+    wrist.position.set(0, 0, -palmHalfDepth - wristLen / 2);
+    palm.add(wrist);
+
+    // ======== 指の構造を作る ========
+    // 手のひらの上面 Y = palmHeight/2 (= 0.1)
+    const fingerBaseY = palmHeight / 2;
+
+    // 指の基準位置：短辺 +Z 側のエッジに沿って 4 本並べる
     const fingerConfigs = [
-      { name: 'thumb',  baseX:  0.3, baseZ: 0.15, tiltZ:  Math.PI / 5 },
-      { name: 'index',  baseX:  0.2, baseZ: 0.25, tiltZ:  0 },
-      { name: 'middle', baseX:  0.0, baseZ: 0.30, tiltZ:  0 },
-      { name: 'ring',   baseX: -0.2, baseZ: 0.25, tiltZ:  0 },
-      { name: 'little', baseX: -0.35, baseZ: 0.15, tiltZ: -Math.PI / 18 },
+      // name, baseX, baseZ, yaw（Y軸回転）
+      { name: 'thumb',  baseX:  palmWidth / 2, baseZ:  0.15, yaw: -Math.PI / 3 }, // 長辺 +X 側から斜め
+      { name: 'index',  baseX:  0.25,          baseZ:  palmDepth / 2, yaw: 0 },
+      { name: 'middle', baseX:  0.05,          baseZ:  palmDepth / 2, yaw: 0 },
+      { name: 'ring',   baseX: -0.15,          baseZ:  palmDepth / 2, yaw: 0 },
+      { name: 'little', baseX: -0.32,          baseZ:  palmDepth / 2, yaw: 0 },
     ];
 
     const fingers = {};  // 各指の関節を保持
@@ -165,8 +178,15 @@
 
     fingerConfigs.forEach(cfg => {
       const fingerGroup = new THREE.Group();
-      fingerGroup.position.set(cfg.baseX, 1.05, cfg.baseZ);
-      fingerGroup.rotation.y = cfg.tiltZ;
+
+      // 手のひらローカル座標系で、上面のエッジに密着
+      const localX = cfg.baseX;
+      const localY = fingerBaseY;      // 上面
+      const localZ = cfg.baseZ;        // +Z側短辺
+
+      fingerGroup.position.set(localX, localY, localZ);
+      fingerGroup.rotation.y = cfg.yaw; // 親指は斜め向き
+
       palm.add(fingerGroup);
 
       const seg1Len = segmentLen[cfg.name];
@@ -199,168 +219,4 @@
 
       // 第三関節
       const joint3 = new THREE.Group();
-      joint3.position.set(0, seg2Len, 0);
-      joint2.add(joint3);
-      seg3.position.y = seg3Len / 2;
-      joint3.add(seg3);
-
-      fingers[cfg.name] = {
-        root: fingerGroup,
-        joint1,
-        joint2,
-        joint3
-      };
-    });
-
-    // 手全体の姿勢を少し回転（見やすくする）
-    hand.rotation.x = -0.4;  // 少し手前に倒す
-    hand.rotation.y = 0.6;
-
-    // ======== ダミーオブジェ（掴んでいる物） ========
-    const dummyObjects = {};
-
-    // スマホ / シリンダー：薄い長方形の板（スマホ兼カード / 手すりの一部）
-    {
-      const geo = new THREE.BoxGeometry(0.65, 0.03, 0.30);
-      const mat = new THREE.MeshPhongMaterial({ color: 0x3366ff });
-      const obj = new THREE.Mesh(geo, mat);
-      obj.position.set(0.05, 1.10, 0.05); // 手のひらと指の間あたり
-      palm.add(obj);
-      dummyObjects.flatCylinder = obj;
-    }
-
-    // コイン / 鍵：小さな円盤（コイン）
-    {
-      const geo = new THREE.CylinderGeometry(0.07, 0.07, 0.02, 32);
-      const mat = new THREE.MeshPhongMaterial({ color: 0xffcc33 });
-      const obj = new THREE.Mesh(geo, mat);
-      obj.rotation.x = Math.PI / 2;  // 平たい面を正面に
-      obj.position.set(0.18, 1.12, 0.33); // 親指と人差し指の間あたり
-      palm.add(obj);
-      dummyObjects.pinch = obj;
-    }
-
-    // ペン：細い長い円柱
-    {
-      const geo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 16);
-      const mat = new THREE.MeshPhongMaterial({ color: 0x00bb88 });
-      const obj = new THREE.Mesh(geo, mat);
-      obj.rotation.z = Math.PI / 2;  // 横向き
-      obj.position.set(0.0, 1.10, 0.28); // 指の間を通る感じ
-      palm.add(obj);
-      dummyObjects.pen = obj;
-    }
-
-    // ツール（ナイフ / フォーク / スプーン）：少し太めの柄
-    {
-      const geo = new THREE.CylinderGeometry(0.05, 0.05, 0.9, 16);
-      const mat = new THREE.MeshPhongMaterial({ color: 0xbbbbbb });
-      const obj = new THREE.Mesh(geo, mat);
-      obj.rotation.z = Math.PI / 2;  // 横向き
-      obj.position.set(0.0, 1.05, 0.10); // もう少し掌寄り
-      palm.add(obj);
-      dummyObjects.tool = obj;
-    }
-
-    function updateDummyVisibility() {
-      Object.keys(dummyObjects).forEach(key => {
-        dummyObjects[key].visible = (key === currentMode);
-      });
-    }
-
-    // ======== プリセット定義（グリップモード） ========
-    // 値は 0.0〜1.0 の「曲げ量の基準」
-    const presets = {
-      // スマホ / シリンダー：指はそこそこ曲げて、包み込む感じ
-      flatCylinder: {
-        thumb:  { j1: 0.6, j2: 0.6, j3: 0.5 },
-        index:  { j1: 0.6, j2: 0.6, j3: 0.5 },
-        middle: { j1: 0.7, j2: 0.7, j3: 0.6 },
-        ring:   { j1: 0.6, j2: 0.6, j3: 0.5 },
-        little: { j1: 0.5, j2: 0.5, j3: 0.4 },
-      },
-      // コイン / 鍵：親指と人差し指を強めに、他の指は少し引っ込む
-      pinch: {
-        thumb:  { j1: 0.8, j2: 0.8, j3: 0.7 },
-        index:  { j1: 0.8, j2: 0.8, j3: 0.7 },
-        middle: { j1: 0.4, j2: 0.4, j3: 0.3 },
-        ring:   { j1: 0.3, j2: 0.3, j3: 0.2 },
-        little: { j1: 0.2, j2: 0.2, j3: 0.1 },
-      },
-      // ペン：親指＋人差し指＋中指で支える。薬指・小指は軽く曲げる
-      pen: {
-        thumb:  { j1: 0.6, j2: 0.6, j3: 0.5 },
-        index:  { j1: 0.7, j2: 0.7, j3: 0.6 },
-        middle: { j1: 0.6, j2: 0.6, j3: 0.5 },
-        ring:   { j1: 0.3, j2: 0.3, j3: 0.2 },
-        little: { j1: 0.2, j2: 0.2, j3: 0.1 },
-      },
-      // ツール（ナイフ / フォーク / スプーンの柄）：パワーグリップ寄り
-      tool: {
-        thumb:  { j1: 0.7, j2: 0.7, j3: 0.6 },
-        index:  { j1: 0.7, j2: 0.7, j3: 0.6 },
-        middle: { j1: 0.8, j2: 0.8, j3: 0.7 },
-        ring:   { j1: 0.8, j2: 0.8, j3: 0.7 },
-        little: { j1: 0.7, j2: 0.7, j3: 0.6 },
-      },
-    };
-
-    let currentMode = 'flatCylinder';
-    let gripStrength = parseFloat(document.getElementById('gripSlider').value);
-
-    // ======== UI イベント ========
-    const presetButtons = document.querySelectorAll('button.preset');
-    presetButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-mode');
-        currentMode = mode;
-        presetButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        updateDummyVisibility();
-      });
-    });
-
-    const gripSlider = document.getElementById('gripSlider');
-    gripSlider.addEventListener('input', () => {
-      gripStrength = parseFloat(gripSlider.value);
-    });
-
-    // 初期表示のダミーオブジェ可視状態
-    updateDummyVisibility();
-
-    // ======== 指の角度を更新する関数 ========
-    function updateHandPose() {
-      const preset = presets[currentMode];
-      if (!preset) return;
-
-      // 最大曲げ角度：90〜110度くらい
-      const maxMain = Math.PI / 2;       // 90度
-      const maxEnd  = Math.PI * 0.6;     // ~108度
-
-      Object.keys(fingers).forEach(name => {
-        const f = fingers[name];
-        const spec = preset[name];
-        if (!spec) return;
-
-        const s = gripStrength;
-
-        const c1 = spec.j1 * s;
-        const c2 = spec.j2 * s;
-        const c3 = spec.j3 * s;
-
-        f.joint1.rotation.x = -maxMain * c1;
-        f.joint2.rotation.x = -maxMain * c2;
-        f.joint3.rotation.x = -maxEnd  * c3;
-      });
-    }
-
-    // ======== アニメーションループ ========
-    function animate() {
-      requestAnimationFrame(animate);
-      updateHandPose();
-      renderer.render(scene, camera);
-    }
-    animate();
-  </script>
-</body>
-</html>
+      joint3
