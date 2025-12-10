@@ -1,332 +1,366 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
-<meta charset="UTF-8">
-<title>義手イラスト切り替えアプリ Version 9 – Based on v8 (Skeleton Overlay)</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style>
-  body {
-    margin: 0;
-    padding: 0;
-    background: #111;
-    color: #fff;
-    font-family: Arial, sans-serif;
-  }
-  header {
-    padding: 10px 16px;
-    background: #222;
-    font-size: 18px;
-    font-weight: bold;
-    text-align: center;
-  }
-  .container {
-    display: flex;
-    flex-direction: column;
-    padding: 10px;
-    gap: 10px;
-  }
-  @media (min-width: 800px) {
-    .container {
-      flex-direction: row;
+  <meta charset="UTF-8" />
+  <title>義手プリセット + ミニオープン / 増し締め デモ（ダミーオブジェ付き）</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100%;
+      background: #111;
+      color: #eee;
+      font-family: system-ui, sans-serif;
     }
-  }
-  .panel {
-    flex: 1;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px;
-  }
-  .panel h2 {
-    font-size: 16px;
-    margin-top: 0;
-    text-align: center;
-  }
-
-  /* カメラ＋ダミー画像＋オーバーレイ */
-  #videoWrapper {
-    position: relative;
-    width: 100%;
-    max-width: 640px;
-  }
-  #previewPen,
-  #video {
-    width: 100%;
-    border-radius: 8px;
-    display: block;
-  }
-  #video {
-    background: #000;
-    display: none;  /* 最初は隠す：ダミーのペンだけ表示 */
-  }
-  #overlayCanvas {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;  /* タップ操作はビデオ側に通す */
-  }
-
-  #status {
-    font-size: 13px;
-    margin-top: 6px;
-    text-align: center;
-    color: #ccc;
-  }
-  #result {
-    font-size: 16px;
-    margin-top: 6px;
-    text-align: center;
-    color: #0f0;
-  }
-  #hint {
-    font-size: 16px;
-    font-family: monospace;
-    text-align: center;
-    color: #0cf;
-    margin-bottom: 4px;
-    padding: 4px 8px;
-    background: rgba(0,0,0,0.6);
-    border-radius: 6px;
-    display: inline-block;
-    min-width: 200px;
-  }
-  #hint-wrapper {
-    text-align: center;
-    margin-bottom: 4px;
-  }
-  #controls {
-    margin-top: 8px;
-    text-align: center;
-  }
-  button {
-    border: none;
-    font-weight: bold;
-    cursor: pointer;
-  }
-  #camBtn {
-    margin: 4px;
-    padding: 8px 14px;
-    border-radius: 20px;
-    font-size: 14px;
-    background: #0a7;
-    color: #fff;
-  }
-  .sim-btn {
-    width: 56px;
-    height: 56px;
-    margin: 4px;
-    border-radius: 10px;
-    font-size: 11px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  #simNone   { background: #444; color: #fff; }
-  #simPen    { background: #0f0; color: #000; }
-  #simPhone  { background: #0af; color: #000; }
-  #simKey    { background: #fa0; color: #000; }
-  #simSalute { background: #f0f; color: #000; }
-
-  #freezeBtn, #lockBtn {
-    margin: 4px;
-    padding: 6px 10px;
-    border-radius: 16px;
-    font-size: 12px;
-    background: #555;
-    color: #fff;
-  }
-
-  #handState {
-    text-align: center;
-    margin-bottom: 6px;
-    font-size: 16px;
-  }
-  .hand-svg {
-    display: none;
-    margin: 0 auto;
-  }
-  .hand-svg.active {
-    display: block;
-  }
-</style>
+    #container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 90px;
+    }
+    #ui {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 90px;
+      background: #222;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 10px;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+    #buttons {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button.preset {
+      flex: 1 1 auto;
+      padding: 6px 8px;
+      background: #444;
+      border: 1px solid #666;
+      border-radius: 4px;
+      color: #eee;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.preset.active {
+      background: #88aaff;
+      color: #111;
+      border-color: #aac0ff;
+    }
+    #sliderRow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #gripSlider {
+      flex: 1;
+    }
+    label {
+      white-space: nowrap;
+    }
+  </style>
 </head>
 <body>
-<header>義手イラスト切り替えアプリ Version 9 改良（Skeleton Overlay, Based on Version 8）</header>
-
-<div class="container">
-  <!-- 左：カメラ＆認識 -->
-  <div class="panel">
-    <h2>Camera & Object Recognition</h2>
-    <p style="font-size:13px; text-align:center;">
-      <b>PEN</b>: pixels ≈ 14,000–20,000 &amp; ratio ≈ 1.0–1.8 for ~1.0 s<br>
-      <b>PHONE</b>: pixels ≈ 4,000–11,000 &amp; ratio ≈ 1.0–1.8 for ~0.6 s<br>
-      <b>KEY</b>: pixels ≈ 6,000–9,000 &amp; ratio ≈ 1.9–2.9 for ~0.7 s
-    </p>
-    <div id="hint-wrapper">
-      <span id="hint">pixels: ----, ratio: ---, pen:0.00s, ph:0.00s, key:0.00s</span>
+  <div id="container"></div>
+  <div id="ui">
+    <div id="buttons">
+      <button class="preset active" data-mode="flatCylinder">スマホ / シリンダー</button>
+      <button class="preset" data-mode="pinch">コイン / 鍵</button>
+      <button class="preset" data-mode="pen">ペン</button>
+      <button class="preset" data-mode="tool">ツール（ナイフ / フォーク / スプーン）</button>
     </div>
-
-    <!-- ダミーペン画像＋ビデオ＋オーバーレイ -->
-    <div id="videoWrapper">
-      <img id="previewPen" src="dummy_pen.jpg" alt="Dummy pen image">
-      <video id="video" autoplay playsinline></video>
-      <canvas id="overlayCanvas"></canvas>
-    </div>
-
-    <div id="result">State: RELAXED (no object detected)</div>
-    <div id="controls">
-      <button id="camBtn" type="button">Start / Retry Camera</button><br>
-      <button id="simNone"   class="sim-btn" type="button">S:None</button>
-      <button id="simPen"    class="sim-btn" type="button">S:Pen</button>
-      <button id="simPhone"  class="sim-btn" type="button">S:Ph</button>
-      <button id="simKey"    class="sim-btn" type="button">S:Key</button>
-      <button id="simSalute" class="sim-btn" type="button">S:Sal</button>
-      <br>
-      <button id="freezeBtn" type="button">Freeze</button>
-      <button id="lockBtn"   type="button">Lock</button>
-    </div>
-    <div id="status">
-      Auto recognition: PEN / PHONE / KEY on dark background.  
-      Freeze = pause, Lock = finger-only subtle motion.
+    <div id="sliderRow">
+      <label for="gripSlider">ミニオープン ← 握り強さ → 増し締め</label>
+      <input id="gripSlider" type="range" min="0" max="1" step="0.01" value="0.6">
     </div>
   </div>
 
-  <!-- 右：手のポーズ（v8 の SVG そのまま） -->
-  <div class="panel">
-    <h2>Hand Pose – Skeleton View</h2>
-    <div id="handState">Current pose: RELAXED</div>
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
-    <!-- Relaxed hand -->
-    <svg id="handRelaxed" class="hand-svg active" width="220" height="220" viewBox="0 0 220 220">
-      <g id="relaxedPalm">
-        <rect x="80" y="90" width="60" height="70" rx="20" ry="20"
-              fill="none" stroke="#666" stroke-width="3"/>
-        <line x1="110" y1="160" x2="110" y2="190" stroke="#666" stroke-width="4"/>
-        <circle cx="110" cy="160" r="4" fill="#ccc"/>
-        <text x="110" y="205" text-anchor="middle" fill="#ccc" font-size="14">
-          Relaxed half-fist (skeleton)
-        </text>
-      </g>
-      <g id="relaxedFingers">
-        <line x1="88" y1="115" x2="70" y2="125" stroke="#ccc" stroke-width="3"/>
-        <circle cx="88" cy="115" r="4" fill="#ccc"/>
-        <circle cx="70" cy="125" r="4" fill="#ccc"/>
-        <line x1="96" y1="90" x2="96" y2="65" stroke="#ccc" stroke-width="3"/>
-        <circle cx="96" cy="90" r="4" fill="#ccc"/>
-        <circle cx="96" cy="65" r="4" fill="#ccc"/>
-        <line x1="110" y1="88" x2="110" y2="60" stroke="#ccc" stroke-width="3"/>
-        <circle cx="110" cy="88" r="4" fill="#ccc"/>
-        <circle cx="110" cy="60" r="4" fill="#ccc"/>
-        <line x1="124" y1="90" x2="124" y2="66" stroke="#ccc" stroke-width="3"/>
-        <circle cx="124" cy="90" r="4" fill="#ccc"/>
-        <circle cx="124" cy="66" r="4" fill="#ccc"/>
-        <line x1="136" y1="96" x2="140" y2="75" stroke="#ccc" stroke-width="3"/>
-        <circle cx="136" cy="96" r="4" fill="#ccc"/>
-        <circle cx="140" cy="75" r="4" fill="#ccc"/>
-      </g>
-    </svg>
+  <script>
+    // ======== Three.js 基本セットアップ ========
+    const container = document.getElementById('container');
+    const scene    = new THREE.Scene();
+    scene.background = new THREE.Color(0x111111);
 
-    <!-- Pen hold hand -->
-    <svg id="handPen" class="hand-svg" width="220" height="220" viewBox="0 0 220 220">
-      <g id="penPalm">
-        <rect x="80" y="95" width="60" height="65" rx="20" ry="20"
-              fill="none" stroke="#666" stroke-width="3"/>
-        <line x1="110" y1="160" x2="110" y2="190" stroke="#666" stroke-width="4"/>
-        <circle cx="110" cy="160" r="4" fill="#ccc"/>
-        <text x="110" y="205" text-anchor="middle" fill="#ccc" font-size="14">
-          Pen grip – 3-finger cone (skeleton)
-        </text>
-      </g>
-      <g id="penFingers">
-        <line x1="100" y1="100" x2="102" y2="70" stroke="#ccc" stroke-width="3"/>
-        <circle cx="100" cy="100" r="4" fill="#ccc"/>
-        <circle cx="102" cy="70" r="4" fill="#ccc"/>
-        <line x1="116" y1="100" x2="114" y2="70" stroke="#ccc" stroke-width="3"/>
-        <circle cx="116" cy="100" r="4" fill="#ccc"/>
-        <circle cx="114" cy="70" r="4" fill="#ccc"/>
-        <line x1="90" y1="120" x2="98" y2="88" stroke="#ccc" stroke-width="3"/>
-        <circle cx="90" cy="120" r="4" fill="#ccc"/>
-        <circle cx="98" cy="88" r="4" fill="#ccc"/>
-        <line x1="126" y1="110" x2="132" y2="90" stroke="#555" stroke-width="3"/>
-        <circle cx="126" cy="110" r="4" fill="#555"/>
-        <circle cx="132" cy="90" r="4" fill="#555"/>
-        <line x1="136" y1="120" x2="142" y2="102" stroke="#555" stroke-width="3"/>
-        <circle cx="136" cy="120" r="4" fill="#555"/>
-        <circle cx="142" cy="102" r="4" fill="#555"/>
-        <line x1="100" y1="80" x2="116" y2="118" stroke="#0cf" stroke-width="4"/>
-      </g>
-    </svg>
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      100
+    );
+    camera.position.set(0, 1.2, 3);
+    camera.lookAt(0, 0.8, 0);
 
-    <!-- Phone support hand -->
-    <svg id="handPhone" class="hand-svg" width="220" height="220" viewBox="0 0 220 220">
-      <g id="phonePalm">
-        <rect x="92" y="60" width="50" height="90" rx="8" ry="8"
-              fill="none" stroke="#0af" stroke-width="3"/>
-        <rect x="80" y="95" width="60" height="65" rx="20" ry="20"
-              fill="none" stroke="#666" stroke-width="3"/>
-        <line x1="110" y1="160" x2="110" y2="190" stroke="#666" stroke-width="4"/>
-        <circle cx="110" cy="160" r="4" fill="#ccc"/>
-        <text x="110" y="205" text-anchor="middle" fill="#ccc" font-size="14">
-          Phone support (skeleton)
-        </text>
-      </g>
-      <g id="phoneFingers">
-        <line x1="90" y1="130" x2="90" y2="110" stroke="#ccc" stroke-width="3"/>
-        <circle cx="90" cy="130" r="4" fill="#ccc"/>
-        <circle cx="90" cy="110" r="4" fill="#ccc"/>
-        <line x1="142" y1="80" x2="148" y2="70" stroke="#ccc" stroke-width="3"/>
-        <circle cx="142" cy="80" r="4" fill="#ccc"/>
-        <circle cx="148" cy="70" r="4" fill="#ccc"/>
-        <line x1="144" y1="94" x2="150" y2="84" stroke="#ccc" stroke-width="3"/>
-        <circle cx="144" cy="94" r="4" fill="#ccc"/>
-        <circle cx="150" cy="84" r="4" fill="#ccc"/>
-        <line x1="146" y1="108" x2="152" y2="98" stroke="#ccc" stroke-width="3"/>
-        <circle cx="146" cy="108" r="4" fill="#ccc"/>
-        <circle cx="152" cy="98" r="4" fill="#ccc"/>
-        <line x1="144" y1="122" x2="150" y2="112" stroke="#ccc" stroke-width="3"/>
-        <circle cx="144" cy="122" r="4" fill="#ccc"/>
-        <circle cx="150" cy="112" r="4" fill="#ccc"/>
-      </g>
-    </svg>
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
 
-    <!-- Key side pinch hand -->
-    <svg id="handKey" class="hand-svg" width="220" height="220" viewBox="0 0 220 220">
-      <g id="keyPalm">
-        <rect x="80" y="95" width="60" height="65" rx="20" ry="20"
-              fill="none" stroke="#666" stroke-width="3"/>
-        <line x1="110" y1="160" x2="110" y2="190" stroke="#666" stroke-width="4"/>
-        <circle cx="110" cy="160" r="4" fill="#ccc"/>
-        <text x="110" y="205" text-anchor="middle" fill="#ccc" font-size="14">
-          Key / card side pinch (skeleton)
-        </text>
-      </g>
-      <g id="keyFingers">
-        <line x1="108" y1="100" x2="132" y2="102" stroke="#ccc" stroke-width="3"/>
-        <circle cx="108" cy="100" r="4" fill="#ccc"/>
-        <circle cx="132" cy="102" r="4" fill="#ccc"/>
-        <line x1="110" y1="108" x2="135" y2="112" stroke="#555" stroke-width="3"/>
-        <circle cx="110" cy="108" r="4" fill="#555"/>
-        <circle cx="135" cy="112" r="4" fill="#555"/>
-        <line x1="112" y1="118" x2="132" y2="122" stroke="#555" stroke-width="3"/>
-        <circle cx="112" cy="118" r="4" fill="#555"/>
-        <circle cx="132" cy="122" r="4" fill="#555"/>
-        <rect id="keyThumbBlock" x="60" y="105" width="20" height="18" rx="9" ry="9" fill="#ccc"/>
-        <rect id="keyObject" x="80" y="112" width="26" height="4" fill="#0cf"/>
-      </g>
-    </svg>
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
 
-    <!-- Salute / chop hand（自動認識では使わず、シミュレーション専用） -->
-    <svg id="handSalute" class="hand-svg" width="220" height="220" viewBox="0 0 220 220">
-      <g id="salutePalm">
-        <line x1="110" y1="150" x2="110" y2="190" stroke="#666" stroke-width="4"/>
-        <circle cx="110" cy="150" r="4" fill="#ccc"/>
-        <rect x="90" y="80" width="50" height="70" rx="12" ry="12"
-              fill="none" stroke="#666" stroke-width="3"/>
-        <text x="110" y="205" text-anchor="middle" fill="#ccc" font-size="14">
-          Salute – fingers straight & parallel
-        </text>
-      </g>
-      <g id="saluteFingers">
-        <line x1="96" y1="80"  x2="96"  y2="40" stroke="#ccc" stroke-width="4"/>
-        <line x1="106" y1
+    // ライト
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222233, 0.7);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(2, 4, 3);
+    scene.add(dirLight);
+
+    // 床
+    const groundGeo = new THREE.PlaneGeometry(10, 10);
+    const groundMat = new THREE.MeshPhongMaterial({ color: 0x202020, shininess: 10 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0;
+    scene.add(ground);
+
+    // ======== 簡易義手モデルを作る ========
+    const hand = new THREE.Group();
+    scene.add(hand);
+
+    // 手のひら
+    const palmGeo = new THREE.BoxGeometry(0.9, 0.2, 0.7);
+    const palmMat = new THREE.MeshPhongMaterial({ color: 0xdddddd });
+    const palm = new THREE.Mesh(palmGeo, palmMat);
+    palm.position.set(0, 1, 0);
+    hand.add(palm);
+
+    // 手首
+    const wristGeo = new THREE.CylinderGeometry(0.15, 0.18, 0.5, 16);
+    const wristMat = new THREE.MeshPhongMaterial({ color: 0xbbbbbb });
+    const wrist = new THREE.Mesh(wristGeo, wristMat);
+    wrist.rotation.z = Math.PI / 2;
+    wrist.position.set(-0.5, 1, 0);
+    hand.add(wrist);
+
+    // 指の構造を作る
+    const fingerConfigs = [
+      { name: 'thumb',  baseX:  0.3, baseZ: 0.15, tiltZ:  Math.PI / 5 },
+      { name: 'index',  baseX:  0.2, baseZ: 0.25, tiltZ:  0 },
+      { name: 'middle', baseX:  0.0, baseZ: 0.30, tiltZ:  0 },
+      { name: 'ring',   baseX: -0.2, baseZ: 0.25, tiltZ:  0 },
+      { name: 'little', baseX: -0.35, baseZ: 0.15, tiltZ: -Math.PI / 18 },
+    ];
+
+    const fingers = {};  // 各指の関節を保持
+
+    const segmentLen = {
+      thumb: 0.28,
+      index: 0.32,
+      middle: 0.34,
+      ring: 0.32,
+      little: 0.30,
+    };
+
+    fingerConfigs.forEach(cfg => {
+      const fingerGroup = new THREE.Group();
+      fingerGroup.position.set(cfg.baseX, 1.05, cfg.baseZ);
+      fingerGroup.rotation.y = cfg.tiltZ;
+      palm.add(fingerGroup);
+
+      const seg1Len = segmentLen[cfg.name];
+      const seg2Len = segmentLen[cfg.name] * 0.8;
+      const seg3Len = segmentLen[cfg.name] * 0.7;
+
+      const mat = new THREE.MeshPhongMaterial({ color: 0xeeeeee });
+
+      const geo1 = new THREE.BoxGeometry(0.12, seg1Len, 0.12);
+      const geo2 = new THREE.BoxGeometry(0.10, seg2Len, 0.10);
+      const geo3 = new THREE.BoxGeometry(0.09, seg3Len, 0.09);
+
+      const seg1 = new THREE.Mesh(geo1, mat);
+      const seg2 = new THREE.Mesh(geo2, mat);
+      const seg3 = new THREE.Mesh(geo3, mat);
+
+      // 第一関節
+      const joint1 = new THREE.Group();
+      joint1.position.set(0, 0, 0);
+      fingerGroup.add(joint1);
+      seg1.position.y = seg1Len / 2;
+      joint1.add(seg1);
+
+      // 第二関節
+      const joint2 = new THREE.Group();
+      joint2.position.set(0, seg1Len, 0);
+      joint1.add(joint2);
+      seg2.position.y = seg2Len / 2;
+      joint2.add(seg2);
+
+      // 第三関節
+      const joint3 = new THREE.Group();
+      joint3.position.set(0, seg2Len, 0);
+      joint2.add(joint3);
+      seg3.position.y = seg3Len / 2;
+      joint3.add(seg3);
+
+      fingers[cfg.name] = {
+        root: fingerGroup,
+        joint1,
+        joint2,
+        joint3
+      };
+    });
+
+    // 手全体の姿勢を少し回転（見やすくする）
+    hand.rotation.x = -0.4;  // 少し手前に倒す
+    hand.rotation.y = 0.6;
+
+    // ======== ダミーオブジェ（掴んでいる物） ========
+    const dummyObjects = {};
+
+    // スマホ / シリンダー：薄い長方形の板（スマホ兼カード / 手すりの一部）
+    {
+      const geo = new THREE.BoxGeometry(0.65, 0.03, 0.30);
+      const mat = new THREE.MeshPhongMaterial({ color: 0x3366ff });
+      const obj = new THREE.Mesh(geo, mat);
+      obj.position.set(0.05, 1.10, 0.05); // 手のひらと指の間あたり
+      palm.add(obj);
+      dummyObjects.flatCylinder = obj;
+    }
+
+    // コイン / 鍵：小さな円盤（コイン）
+    {
+      const geo = new THREE.CylinderGeometry(0.07, 0.07, 0.02, 32);
+      const mat = new THREE.MeshPhongMaterial({ color: 0xffcc33 });
+      const obj = new THREE.Mesh(geo, mat);
+      obj.rotation.x = Math.PI / 2;  // 平たい面を正面に
+      obj.position.set(0.18, 1.12, 0.33); // 親指と人差し指の間あたり
+      palm.add(obj);
+      dummyObjects.pinch = obj;
+    }
+
+    // ペン：細い長い円柱
+    {
+      const geo = new THREE.CylinderGeometry(0.03, 0.03, 0.9, 16);
+      const mat = new THREE.MeshPhongMaterial({ color: 0x00bb88 });
+      const obj = new THREE.Mesh(geo, mat);
+      obj.rotation.z = Math.PI / 2;  // 横向き
+      obj.position.set(0.0, 1.10, 0.28); // 指の間を通る感じ
+      palm.add(obj);
+      dummyObjects.pen = obj;
+    }
+
+    // ツール（ナイフ / フォーク / スプーン）：少し太めの柄
+    {
+      const geo = new THREE.CylinderGeometry(0.05, 0.05, 0.9, 16);
+      const mat = new THREE.MeshPhongMaterial({ color: 0xbbbbbb });
+      const obj = new THREE.Mesh(geo, mat);
+      obj.rotation.z = Math.PI / 2;  // 横向き
+      obj.position.set(0.0, 1.05, 0.10); // もう少し掌寄り
+      palm.add(obj);
+      dummyObjects.tool = obj;
+    }
+
+    function updateDummyVisibility() {
+      Object.keys(dummyObjects).forEach(key => {
+        dummyObjects[key].visible = (key === currentMode);
+      });
+    }
+
+    // ======== プリセット定義（グリップモード） ========
+    // 値は 0.0〜1.0 の「曲げ量の基準」
+    const presets = {
+      // スマホ / シリンダー：指はそこそこ曲げて、包み込む感じ
+      flatCylinder: {
+        thumb:  { j1: 0.6, j2: 0.6, j3: 0.5 },
+        index:  { j1: 0.6, j2: 0.6, j3: 0.5 },
+        middle: { j1: 0.7, j2: 0.7, j3: 0.6 },
+        ring:   { j1: 0.6, j2: 0.6, j3: 0.5 },
+        little: { j1: 0.5, j2: 0.5, j3: 0.4 },
+      },
+      // コイン / 鍵：親指と人差し指を強めに、他の指は少し引っ込む
+      pinch: {
+        thumb:  { j1: 0.8, j2: 0.8, j3: 0.7 },
+        index:  { j1: 0.8, j2: 0.8, j3: 0.7 },
+        middle: { j1: 0.4, j2: 0.4, j3: 0.3 },
+        ring:   { j1: 0.3, j2: 0.3, j3: 0.2 },
+        little: { j1: 0.2, j2: 0.2, j3: 0.1 },
+      },
+      // ペン：親指＋人差し指＋中指で支える。薬指・小指は軽く曲げる
+      pen: {
+        thumb:  { j1: 0.6, j2: 0.6, j3: 0.5 },
+        index:  { j1: 0.7, j2: 0.7, j3: 0.6 },
+        middle: { j1: 0.6, j2: 0.6, j3: 0.5 },
+        ring:   { j1: 0.3, j2: 0.3, j3: 0.2 },
+        little: { j1: 0.2, j2: 0.2, j3: 0.1 },
+      },
+      // ツール（ナイフ / フォーク / スプーンの柄）：パワーグリップ寄り
+      tool: {
+        thumb:  { j1: 0.7, j2: 0.7, j3: 0.6 },
+        index:  { j1: 0.7, j2: 0.7, j3: 0.6 },
+        middle: { j1: 0.8, j2: 0.8, j3: 0.7 },
+        ring:   { j1: 0.8, j2: 0.8, j3: 0.7 },
+        little: { j1: 0.7, j2: 0.7, j3: 0.6 },
+      },
+    };
+
+    let currentMode = 'flatCylinder';
+    let gripStrength = parseFloat(document.getElementById('gripSlider').value);
+
+    // ======== UI イベント ========
+    const presetButtons = document.querySelectorAll('button.preset');
+    presetButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-mode');
+        currentMode = mode;
+        presetButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        updateDummyVisibility();
+      });
+    });
+
+    const gripSlider = document.getElementById('gripSlider');
+    gripSlider.addEventListener('input', () => {
+      gripStrength = parseFloat(gripSlider.value);
+    });
+
+    // 初期表示のダミーオブジェ可視状態
+    updateDummyVisibility();
+
+    // ======== 指の角度を更新する関数 ========
+    function updateHandPose() {
+      const preset = presets[currentMode];
+      if (!preset) return;
+
+      // 最大曲げ角度：90〜110度くらい
+      const maxMain = Math.PI / 2;       // 90度
+      const maxEnd  = Math.PI * 0.6;     // ~108度
+
+      Object.keys(fingers).forEach(name => {
+        const f = fingers[name];
+        const spec = preset[name];
+        if (!spec) return;
+
+        const s = gripStrength;
+
+        const c1 = spec.j1 * s;
+        const c2 = spec.j2 * s;
+        const c3 = spec.j3 * s;
+
+        f.joint1.rotation.x = -maxMain * c1;
+        f.joint2.rotation.x = -maxMain * c2;
+        f.joint3.rotation.x = -maxEnd  * c3;
+      });
+    }
+
+    // ======== アニメーションループ ========
+    function animate() {
+      requestAnimationFrame(animate);
+      updateHandPose();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
